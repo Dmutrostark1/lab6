@@ -1,0 +1,20 @@
+{
+  "name": "lab6-url-shortener",
+  "version": "1.0.0",
+  "description": "URL shortener service with Express 5, PostgreSQL, Docker and OpenAPI 3",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node src/main.js",
+    "dev": "nodemon -L --inspect=0.0.0.0 src/main.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "pg-promise": "^11.11.0",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.7.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
