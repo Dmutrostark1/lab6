@@ -1,0 +1,319 @@
+openapi: 3.1.0
+info:
+  title: URL Shortener API
+  version: 1.0.0
+  description: >
+    REST API сервісу скорочення посилань (design-first) на базі Express 5 та PostgreSQL.
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Локальний сервер у Docker Compose
+
+tags:
+  - name: System
+    description: Службові ендпоїнти стану сервісу
+  - name: Links
+    description: Управління короткими посиланнями
+  - name: Redirect
+    description: Перенаправлення за коротким кодом
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Перевірка працездатності сервера та підключення до БД
+      tags: [System]
+      responses:
+        '200':
+          description: Сервер і база даних працюють штатно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+        '503':
+          description: Сервер працює, але база даних недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+
+  /api/links:
+    get:
+      operationId: listLinks
+      summary: Отримати перелік усіх коротких посилань
+      tags: [Links]
+      responses:
+        '200':
+          description: Список усіх створених посилань
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Link'
+        '500':
+          description: Внутрішня помилка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      operationId: createLink
+      summary: Створити нове коротке посилання
+      tags: [Links]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLinkRequest'
+      responses:
+        '201':
+          description: Коротке посилання успішно створено
+          headers:
+            Location:
+              description: URI створеного ресурсу (/api/links/{code})
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          description: Некоректна URL-адреса, невалідний формат alias або помилка JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Запропонований alias уже зайнятий
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Внутрішня помилка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/links/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        description: Унікальний короткий код або користувацький alias посилання
+        schema:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[a-zA-Z0-9_-]+$'
+
+    get:
+      operationId: getLinkByCode
+      summary: Отримати інформацію про одне коротке посилання
+      tags: [Links]
+      responses:
+        '200':
+          description: Детальна інформація про посилання
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '404':
+          description: Посилання із заданим кодом не знайдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Внутрішня помилка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    patch:
+      operationId: updateLinkTarget
+      summary: Змінити оригінальну URL-адресу для існуючого короткого посилання
+      tags: [Links]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLinkRequest'
+      responses:
+        '200':
+          description: Цільову адресу успішно оновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          description: Некоректна нова URL-адреса або невалідне тіло запиту
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Посилання із заданим кодом не знайдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Внутрішня помилка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    delete:
+      operationId: deleteLink
+      summary: Видалити коротке посилання
+      tags: [Links]
+      responses:
+        '204':
+          description: Посилання успішно видалено (тіло відповіді відсутнє)
+        '404':
+          description: Посилання із заданим кодом не знайдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Внутрішня помилка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /{code}:
+    get:
+      operationId: redirectByCode
+      summary: Перейти за коротким посиланням (302 редирект + інкремент лічильника)
+      tags: [Redirect]
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Унікальний короткий код або alias
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 32
+            pattern: '^[a-zA-Z0-9_-]+$'
+      responses:
+        '302':
+          description: Тимчасове перенаправлення на оригінальну URL-адресу
+          headers:
+            Location:
+              description: Оригінальна цільова URL-адреса
+              schema:
+                type: string
+                format: uri
+        '404':
+          description: Коротке посилання не знайдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Внутрішня помилка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    Link:
+      type: object
+      required:
+        - code
+        - shortUrl
+        - originalUrl
+        - clicks
+        - createdAt
+      properties:
+        code:
+          type: string
+          example: aB3xK9
+        shortUrl:
+          type: string
+          format: uri
+          example: http://localhost:8080/aB3xK9
+        originalUrl:
+          type: string
+          format: uri
+          example: https://developer.mozilla.org/en-US/docs/Web/HTTP
+        clicks:
+          type: integer
+          minimum: 0
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-12-08T17:45:00.000Z'
+
+    CreateLinkRequest:
+      type: object
+      required:
+        - originalUrl
+      properties:
+        originalUrl:
+          type: string
+          format: uri
+          description: Довга цільова адреса (лише протоколи http або https)
+          example: https://developer.mozilla.org/en-US/docs/Web/HTTP
+        alias:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[a-zA-Z0-9_-]+$'
+          description: Необов'язковий власний короткий код (3–32 символи: латиниця, цифри, _ або -)
+          example: mdn-http
+
+    UpdateLinkRequest:
+      type: object
+      required:
+        - originalUrl
+      properties:
+        originalUrl:
+          type: string
+          format: uri
+          description: Нова довга цільова адреса (лише протоколи http або https)
+          example: https://expressjs.com/en/5x/api.html
+
+    HealthStatus:
+      type: object
+      required:
+        - status
+        - database
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+          example: ok
+        database:
+          type: string
+          enum: [connected, disconnected]
+          example: connected
+
+    Error:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Некоректна URL-адреса
