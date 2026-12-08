@@ -1,9 +1,20 @@
 require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
+const YAML = require('yaml');
+const swaggerUi = require('swagger-ui-express');
+
 const db = require('./db');
+const { AppError } = require('./errors');
+const linksRouter = require('./routes/links');
+const redirectRouter = require('./routes/redirect');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 8080;
+
+const openapiPath = path.join(__dirname, '..', 'openapi.yaml');
+const openapiSpec = YAML.parse(fs.readFileSync(openapiPath, 'utf8'));
 
 app.use((req, res, next) => {
   const start = Date.now();
@@ -26,10 +37,16 @@ app.get('/health', async (req, res) => {
   }
 });
 
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
+app.get('/openapi.json', (req, res) => res.json(openapiSpec));
+
+app.use('/api/links', linksRouter);
+app.use('/', redirectRouter);
+
 app.use((req, res) => {
   res.status(404).json({
     error: 'NOT_FOUND',
-    message: 'Ресурс не знайдено',
+    message: 'Маршрут не знайдено',
   });
 });
 
@@ -40,6 +57,14 @@ app.use((err, req, res, next) => {
       message: 'Некоректний формат JSON у тілі запиту',
     });
   }
+
+  if (err instanceof AppError) {
+    return res.status(err.statusCode).json({
+      error: err.errorCode,
+      message: err.message,
+    });
+  }
+
   console.error(err);
   res.status(500).json({
     error: 'INTERNAL_SERVER_ERROR',
@@ -49,4 +74,5 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`Server is running on http://localhost:${PORT}`);
+  console.log(`Swagger UI: http://localhost:${PORT}/docs`);
 });
