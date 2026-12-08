@@ -1,0 +1,43 @@
+# 1. Перевірка стану сервісу та БД (200 OK / 503 Service Unavailable після docker compose stop db)
+curl -i http://localhost:8080/health
+
+# 2. Створення короткого посилання з alias (201 Created)
+curl -i -X POST http://localhost:8080/api/links \
+  -H "Content-Type: application/json" \
+  -d '{"originalUrl":"https://developer.mozilla.org/en-US/docs/Web/HTTP","alias":"mdn-http"}'
+
+# 3. Повторне створення з тим самим alias (409 Conflict)
+curl -i -X POST http://localhost:8080/api/links \
+  -H "Content-Type: application/json" \
+  -d '{"originalUrl":"https://developer.mozilla.org/en-US/docs/Web/HTTP","alias":"mdn-http"}'
+
+# 4. Створення з некоректним URL (400 Bad Request)
+curl -i -X POST http://localhost:8080/api/links \
+  -H "Content-Type: application/json" \
+  -d '{"originalUrl":"ftp://invalid-url"}'
+
+# 5. Отримання списку всіх посилань (200 OK)
+curl -i http://localhost:8080/api/links
+
+# 6. Отримання інформації про одне посилання (200 OK та 404 Not Found)
+curl -i http://localhost:8080/api/links/mdn-http
+curl -i http://localhost:8080/api/links/unknown999
+
+# 7. Оновлення цільової URL-адреси (200 OK та 400 Bad Request)
+curl -i -X PATCH http://localhost:8080/api/links/mdn-http \
+  -H "Content-Type: application/json" \
+  -d '{"originalUrl":"https://expressjs.com/en/5x/api.html"}'
+
+curl -i -X PATCH http://localhost:8080/api/links/mdn-http \
+  -H "Content-Type: application/json" \
+  -d '{"originalUrl":"not-a-url"}'
+
+# 8. Перехід за коротким кодом та інкремент лічильника (302 Found)
+curl -i http://localhost:8080/mdn-http
+
+# 9. Видалення посилання (204 No Content та повторно 404 Not Found)
+curl -i -X POST http://localhost:8080/api/links \
+  -H "Content-Type: application/json" \
+  -d '{"originalUrl":"https://example.com","alias":"temp-del"}'
+curl -i -X DELETE http://localhost:8080/api/links/temp-del
+curl -i -X DELETE http://localhost:8080/api/links/temp-del
